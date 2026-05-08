@@ -50,16 +50,20 @@ fn test_full_flow() {
     svm.add_program(program_id, bytes).unwrap();
     svm.airdrop(&payer.pubkey(), 10_000_000_000).unwrap();
 
-    let (whitelist_pda, _) = Pubkey::find_program_address(&[b"whitelist"], &program_id);
+    let (config_pda, _) = Pubkey::find_program_address(&[b"whitelist-config"], &program_id);
+    let entry_pda = |user: &Pubkey| -> Pubkey {
+        let (pda, _) = Pubkey::find_program_address(&[b"whitelist", user.as_ref()], &program_id);
+        pda
+    };
     let system_program_id = solana_program::system_program::id();
 
-    // Step 1: Initialize whitelist
+    // Step 1: Initialize whitelist config
     let ix = Instruction::new_with_bytes(
         program_id,
         &program::instruction::InitializeWhitelist {}.data(),
         program::accounts::InitializeWhitelist {
             admin: payer.pubkey(),
-            whitelist: whitelist_pda,
+            config: config_pda,
             system_program: system_program_id,
         }
         .to_account_metas(None),
@@ -73,9 +77,10 @@ fn test_full_flow() {
             user: payer.pubkey(),
         }
         .data(),
-        program::accounts::WhitelistOperations {
+        program::accounts::AddToWhitelist {
             admin: payer.pubkey(),
-            whitelist: whitelist_pda,
+            config: config_pda,
+            whitelist_entry: entry_pda(&payer.pubkey()),
             system_program: system_program_id,
         }
         .to_account_metas(None),
@@ -89,10 +94,10 @@ fn test_full_flow() {
             user: payer.pubkey(),
         }
         .data(),
-        program::accounts::WhitelistOperations {
+        program::accounts::RemoveFromWhitelist {
             admin: payer.pubkey(),
-            whitelist: whitelist_pda,
-            system_program: system_program_id,
+            config: config_pda,
+            whitelist_entry: entry_pda(&payer.pubkey()),
         }
         .to_account_metas(None),
     );
@@ -204,17 +209,19 @@ fn test_full_flow() {
             9,
         )
         .unwrap();
-        // Order: extra_account_meta_list, then TLV-registered extras (whitelist), then hook program ID.
+        // Order: extra_account_meta_list, then TLV-registered extras (per-owner whitelist entry), then hook program ID.
         ix.accounts
             .push(AccountMeta::new_readonly(extra_meta_pda, false));
-        ix.accounts
-            .push(AccountMeta::new_readonly(whitelist_pda, false));
+        ix.accounts.push(AccountMeta::new_readonly(
+            entry_pda(&source.pubkey()),
+            false,
+        ));
         ix.accounts
             .push(AccountMeta::new_readonly(program_id, false));
         ix
     };
 
-    // Step 7a: Transfer should fail — payer was removed from the whitelist
+    // Step 7a: Transfer should fail — payer's whitelist entry was closed in step 3
     let transfer_fail_ix = build_transfer_ix(&payer, &mint, source_ata, dest_ata);
     let res = send(&mut svm, &[transfer_fail_ix], &payer, &[&payer]);
     assert!(
@@ -229,9 +236,10 @@ fn test_full_flow() {
             user: payer.pubkey(),
         }
         .data(),
-        program::accounts::WhitelistOperations {
+        program::accounts::AddToWhitelist {
             admin: payer.pubkey(),
-            whitelist: whitelist_pda,
+            config: config_pda,
+            whitelist_entry: entry_pda(&payer.pubkey()),
             system_program: system_program_id,
         }
         .to_account_metas(None),

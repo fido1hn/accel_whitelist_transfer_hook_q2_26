@@ -21,11 +21,13 @@ pub mod whitelist_transfer_hook_q2 {
         ctx.accounts.initialize_whitelist(ctx.bumps)
     }
 
-    pub fn add_to_whitelist(ctx: Context<AddToWhitelist>, _user: Pubkey) -> Result<()> {
+    #[allow(unused_variables)]
+    pub fn add_to_whitelist(ctx: Context<AddToWhitelist>, user: Pubkey) -> Result<()> {
         ctx.accounts.add_to_whitelist(ctx.bumps)
     }
 
-    pub fn remove_from_whitelist(ctx: Context<RemoveFromWhitelist>, _user: Pubkey) -> Result<()> {
+    #[allow(unused_variables)]
+    pub fn remove_from_whitelist(ctx: Context<RemoveFromWhitelist>, user: Pubkey) -> Result<()> {
         ctx.accounts.remove_from_whitelist()
     }
 
